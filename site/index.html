@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Electricity price</title>
+<style>
+html,body{margin:0;height:100%;background:#fff;color:#000;overflow:hidden;font-family:Helvetica,Arial,sans-serif}
+svg{display:block}text{fill:#000}
+</style></head><body><div id="s"></div>
+<script>
+// Plain ES5 on purpose: the Kindle browser is old.
+var data=null,last='';
+function hh(s){return s.substr(11,5)}
+function f(v){return String(Math.round(v))}
+function avg(a){for(var i=0,t=0;i<a.length;i++)t+=a[i];return t/a.length}
+function draw(){
+  var W=window.innerWidth,H=window.innerHeight,now=new Date().getTime(),o=[],i,j;
+  function T(x,y,size,s,anchor,w){o.push('<text x="'+x+'" y="'+y+'" font-size="'+size+'" text-anchor="'+(anchor||'start')+'" font-weight="'+(w||400)+'">'+s+'</text>')}
+  function show(key){if(key===last)return;last=key;document.getElementById('s').innerHTML='<svg width="'+W+'" height="'+H+'">'+o.join('')+'</svg>'}
+  if(!data){T(W/2,H/2,W*.045,'Loading prices\u2026','middle');return show('load'+W+H)}
+  var S=data.slots,cur=-1;
+  for(i=0;i<S.length;i++){var t=new Date(S[i][0]).getTime(),n=i+1<S.length?new Date(S[i+1][0]).getTime():t+9e5;if(now>=t&&now<n)cur=i}
+  if(cur<0){T(W/2,H/2,W*.045,'No current prices. Check the Wi-Fi.','middle');return show('none'+W+H)}
+  // hourly averages
+  var hrs=[],map={},ci=0;
+  for(i=0;i<S.length;i++){var k=S[i][0].substr(0,13)+S[i][0].slice(-6);if(!(k in map)){map[k]=hrs.length;hrs.push({s:S[i][0],d:S[i][0].substr(0,10),v:[]})}hrs[map[k]].v.push(S[i][1]);if(i===cur)ci=map[k]}
+  for(i=0;i<hrs.length;i++)hrs[i].p=avg(hrs[i].v);
+  var day=hrs[ci].d,today=[],hasTom=hrs[hrs.length-1].d!==day,first=0;
+  while(hrs[first].d!==day)first++;
+  hrs=hrs.slice(first);ci-=first;
+  for(i=0;i<hrs.length;i++)if(hrs[i].d===day)today.push(hrs[i].p);
+  var mean=avg(today),p=S[cur][1],word=p<mean*.8?'Cheap now':p>mean*1.2?'Expensive now':'Normal now';
+  // cheapest three hours in a row, and priciest hour, from now on
+  var best=-1,bv=1e9,top=ci;
+  for(i=ci;i<hrs.length;i++){if(hrs[i].p>hrs[top].p)top=i;if(i+2<hrs.length){var a=(hrs[i].p+hrs[i+1].p+hrs[i+2].p)/3;if(a<bv){bv=a;best=i}}}
+  function end(i){return i+1<hrs.length?hh(hrs[i+1].s):'00:00'}
+  function when(i){return hrs[i].d===day?'':'Tomorrow '}
+  var land=W>H,m=(land?H:W)*.055,u=(land?Math.min(H,W*.62):Math.min(W,H*.72)),cw=land?W*.4:W-2*m;
+  // current price
+  var y=m+u*.05;T(m,y,u*.05,word,'start',700);
+  y+=u*.27;var ps=f(p),fs=u*(ps.length>3?.24:.31)*(land?.78:1);T(m-u*.01,y,fs,ps,'start',700);
+  T(m+fs*.56*ps.length+u*.015,y,u*.055,'öre/kWh');
+  // facts
+  var rows=[];
+  if(best>=0)rows.push(['Cheapest 3 hours',when(best)+hh(hrs[best].s)+'\u2013'+end(best+2),f(bv)]);
+  rows.push(['Priciest hour',when(top)+hh(hrs[top].s)+'\u2013'+end(top),f(hrs[top].p)]);
+  rows.push(['Average today','',f(mean)]);
+  y+=u*.05;
+  for(i=0;i<rows.length;i++){
+    o.push('<rect x="'+m+'" y="'+y+'" width="'+cw+'" height="1.5" fill="#000"/>');
+    if(land){T(m,y+u*.052,u*.036,rows[i][0]);T(m,y+u*.112,u*.047,rows[i][1]||'All hours','start',700);T(m+cw,y+u*.1,u*.06,rows[i][2],'end',700);y+=u*.14}
+    else{T(m,y+u*.064,u*.04,rows[i][0]);T(m+cw-u*.15,y+u*.064,u*.04,rows[i][1],'end');T(m+cw,y+u*.066,u*.05,rows[i][2],'end',700);y+=u*.095}
+  }
+  // chart
+  var x0=land?m+cw+m*1.3:m,x1=W-m,y0=land?m+u*.08:y+u*.1,y1=H-m-u*.12,mx=0,mn=0,lo=0,hi=0;
+  for(i=0;i<hrs.length;i++){if(hrs[i].p>hrs[hi].p)hi=i;if(hrs[i].p<hrs[lo].p)lo=i}
+  mx=Math.max(hrs[hi].p,1);mn=Math.min(hrs[lo].p,0);if(mn<0)y1-=u*.03;
+  var bw=(x1-x0)/hrs.length,sc=(y1-y0)/(mx-mn),z=y0+mx*sc,g=Math.max(1,bw*.16);
+  for(i=0;i<hrs.length;i++){
+    var h=Math.max(2,Math.abs(hrs[i].p)*sc),by=hrs[i].p>=0?z-h:z,x=x0+i*bw,ch=best>=0&&i>=best&&i<best+3;
+    var fill=i===ci?'#000':ch?'#fff':i<ci?'#ddd':'#999';
+    o.push('<rect x="'+(x+g/2)+'" y="'+by+'" width="'+(bw-g)+'" height="'+h+'" fill="'+fill+'"'+(ch?' stroke="#000" stroke-width="2"':'')+'/>');
+    var hr=+hrs[i].s.substr(11,2);
+    if(hr%(hrs.length>30?6:3)===0)T(x+bw/2,y1+u*(mn<0?.075:.045),u*.032,hrs[i].s.substr(11,2),'middle');
+    if(hr===0&&i){o.push('<line x1="'+x+'" x2="'+x+'" y1="'+(y0-u*.05)+'" y2="'+y1+'" stroke="#000" stroke-dasharray="3 4"/>');T(x+u*.012,y0-u*.03,u*.032,'Tomorrow')}
+  }
+  o.push('<rect x="'+x0+'" y="'+z+'" width="'+(x1-x0)+'" height="1.5" fill="#000"/>');
+  function lab(i){var a=i<2?'start':i>hrs.length-3?'end':'middle',x=x0+i*bw+(a==='start'?0:a==='end'?bw:bw/2);T(x,hrs[i].p>=0?z-hrs[i].p*sc-u*.012:z-hrs[i].p*sc+u*.034,u*.032,f(hrs[i].p),a,700)}
+  lab(hi);if(lo!==hi)lab(lo);
+  T(m,H-m*.7,u*.03,data.label+(hasTom?'':'. Tomorrow arrives around 13:00'));
+  show(S[cur][0]+W+'x'+H+S.length+data.label);
+}
+function load(){
+  var r=new XMLHttpRequest();r.open('GET','prices.json?'+new Date().getTime());
+  r.onload=function(){try{if(r.status===200){data=JSON.parse(r.responseText);draw()}}catch(e){}};r.send();
+}
+draw();load();setInterval(load,9e5);setInterval(draw,3e4);window.onresize=draw;
+</script></body></html>
