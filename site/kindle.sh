@@ -29,6 +29,14 @@ trap '' TERM HUP INT
 
 say() { echo "$(date '+%m-%d %H:%M:%S') $*"; }
 prop() { lipc-set-prop "$@" 2>/dev/null; }
+# Keep Amazon's own sleep timer and screensaver out of the way. Without this the
+# Kindle can suspend itself mid-script with no alarm set.
+hold() {
+  prop -i com.lab126.powerd preventScreenSaver 1
+  [ "$(lipc-get-prop com.lab126.powerd state 2>/dev/null)" = active ] || prop -i com.lab126.powerd wakeUp 1
+  prop com.lab126.blanket unload screensaver
+  prop com.lab126.blanket unload screen_saver
+}
 battery() { lipc-get-prop com.lab126.powerd battLevel 2>/dev/null; }
 
 wifi_on() {
@@ -92,16 +100,17 @@ nap() {
     say "could not suspend (alarm: ${rtc:-none}), waiting awake"
     [ $took -lt "$1" ] && sleep $(( $1 - took ))
   fi
-  prop -i com.lab126.powerd preventScreenSaver 1
+  hold
 }
 
-say "--- $MODE, battery $(battery)%"
+say "--- $MODE, battery $(battery)%, power state $(lipc-get-prop com.lab126.powerd state 2>/dev/null)"
+hold
 sleep 2
 killall reader.lua 2>/dev/null; sleep 4     # KOReader
 stop lab126_gui 2>/dev/null; sleep 4        # Kindle interface: it blocks suspend
 LIGHT=$(lipc-get-prop com.lab126.powerd flIntensity 2>/dev/null)
 prop com.lab126.powerd flIntensity 0
-prop -i com.lab126.powerd preventScreenSaver 1
+hold
 
 if [ "$MODE" = test ]; then
   for t in 1 2 3; do
@@ -110,6 +119,7 @@ if [ "$MODE" = test ]; then
     nap 90
   done
   prop -i com.lab126.powerd preventScreenSaver 0
+  prop com.lab126.blanket load screensaver
   [ -n "$LIGHT" ] && prop com.lab126.powerd flIntensity "$LIGHT"
   prop com.lab126.cmd wirelessEnable 1
   start lab126_gui
