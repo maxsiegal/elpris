@@ -4,6 +4,7 @@ readings, serial numbers, addresses or system ids."""
 import json, os, sys, urllib.error, urllib.parse, urllib.request
 
 API = "https://api.myuplink.com"
+ENUMS = "43389 49994 43427 44259 50249 43113 43081 47376 50004 45001 44262 43108 49993 43084 40067 47007 47275 43416 43420 43424 40083 40081 40079".split()
 
 
 def call(path, data=None, token=None):
@@ -31,4 +32,7 @@ for s in systems:
     for d in s["devices"]:
         print("device:", d.get("product", {}).get("name"), "-", d.get("connectionState"))
         for p in call(f"/v2/devices/{d['id']}/points", token=token):
-            print(p["parameterId"], "|", p["parameterName"].replace("\u00ad", ""), "|", p["parameterUnit"])
+            if p["parameterId"] in ENUMS:  # what the codes mean, not the current one
+                print(p["parameterId"], "|", p["parameterName"].replace("\u00ad", "").split(":")[0], "|",
+                      p["parameterUnit"], "|", type(p["value"]).__name__, "|",
+                      {e["value"]: e["text"] for e in p.get("enumValues") or []})
