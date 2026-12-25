@@ -1,0 +1,13 @@
+name: Live amps (encrypted)
+on:
+  push: { branches: [main], paths: [live_amps.py] }
+permissions: { contents: read }
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 live_amps.py
+        env: { MYUPLINK_ID: "${{ secrets.MYUPLINK_ID }}", MYUPLINK_SECRET: "${{ secrets.MYUPLINK_SECRET }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: amps, path: amps.cms, retention-days: 1 }
