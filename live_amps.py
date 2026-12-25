@@ -2,7 +2,7 @@
 encrypted to analysis-cert.pem; the public log shows progress only."""
 import json, os, subprocess, time, urllib.parse, urllib.request
 
-RUN = 2  # change to start another run
+RUN = 3  # change to start another run
 MINUTES = 0.4
 API = "https://api.myuplink.com"
 IDS = "40079,40081,40083,43084,43427,49994,47376,47137,47370,40067,40013"
