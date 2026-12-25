@@ -1,9 +1,14 @@
 """Reads the heat pump from myUplink into nibe.json (kept out of site/ and git).
 This repo and its logs are public: never print or publish a reading from here."""
-import json, os, time, urllib.parse, urllib.request
+import json, os, re, time, urllib.parse, urllib.request
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 API = "https://api.myuplink.com"
-WANT = {"40013": "hotwater", "43084": "heater", "40025": "air", "45001": "alarm", "47275": "filter_months"}
+WANT = {"40013": "hotwater", "43084": "heater", "40025": "air", "45001": "alarm", "47275": "filter_months",
+        "40067": "outdoor", "49994": "priority", "50004": "lux", "43427": "compressor", "43081": "heater_count",
+        "47376": "stop_heater", "47007": "curve", "43416": "starts", "43420": "hours", "43424": "hours_water",
+        "40079": "amp3", "40081": "amp2", "40083": "amp1"}
 
 
 def call(path, data=None, token=None):
@@ -23,6 +28,12 @@ out = {"at": int(time.time())}
 for p in call(f"/v2/devices/{device}/points", token=token):
     if p["parameterId"] in WANT:
         out[WANT[p["parameterId"]]] = p["value"]
+    if p["parameterId"] == "50249":  # "Next periodic increase: 07 . 01 . 2027"
+        m = re.search(r"(\d+) *\. *(\d+) *\. *(\d{4})", p["parameterName"])
+        today = datetime.now(ZoneInfo("Europe/Stockholm")).date()
+        out["periodic"] = bool(m) and tuple(map(int, m.groups())) == (today.day, today.month, today.year)
+out["water"] = out.get("priority") == 20
+out["lux"] = out.get("lux") == 1
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nibe.json"), "w") as f:
     json.dump(out, f)
-print("heat pump: got", len(out) - 1, "of", len(WANT), "values")
+print("heat pump: got", sum(v in out for v in WANT.values()), "of", len(WANT), "values")

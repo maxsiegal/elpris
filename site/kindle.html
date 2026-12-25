@@ -6,6 +6,7 @@ text{fill:#000;font-family:Helvetica,Arial,"Liberation Sans",sans-serif}
 </head><body><div id="s"></div><script>
 // Drawn once per hour by render_dashboard.py, at 1236x1648 in pure greys.
 let S, W, N = null, ready = false; // N: heat pump, handed in by render_dashboard.py, never public
+const LOAD = 3; // kWh for one wash plus tumble dry, a typical guess
 const W1 = 1236, TZ = 'Europe/Stockholm', L = 68, R = 1168;
 const fmt = (d, o) => new Intl.DateTimeFormat('en-GB', {timeZone: TZ, ...o}).format(d);
 const clock = d => fmt(d, {hour: '2-digit', minute: '2-digit', hour12: false});
@@ -30,6 +31,17 @@ function icon(code, day, x, y) { // 100x80 box
   else if (code >= 95) g = cloud(0, -6) + '<path class="i" d="M54 50l-10 14h12l-8 14"/>';
   else g = cloud(0, -6) + drops(3);
   return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+
+// Why the electric heater is on, and what to do about it: most certain cause first
+function heaterTip(n, now, price, cheap) {
+  if (n.lux) return ['Extra hot water is switched on', 'Turn it off in myUplink if nobody needs it'];
+  if (n.periodic) return ['Scheduled extra-hot run, to kill bacteria', 'Nothing to do, it stops by itself'];
+  if (n.filter && n.filter < now / 1e3) return ['The filter is due, which weakens the pump', 'Clean it first, then see if this stops'];
+  if (n.water) return ['It is catching up on hot water', cheap ? `Save baths and laundry until ${cheap}` : 'Shorter showers help, or spread them out'];
+  if (n.outdoor > 7) return [`Mild outside (${num(n.outdoor)}\u00b0), so it should not be needed`, 'Lower \u201cstop additional heat\u201d in the NIBE menu'];
+  if (n.air > 21.5) return [`${num(n.air)}\u00b0 indoors, and the pump cannot keep up`, 'Turn the heating down one step'];
+  return [`Cold outside (${num(n.outdoor)}\u00b0), so the pump needs help`, cheap ? `Normal. Save big appliances until ${cheap}` : 'Normal in winter. Keep doors and windows shut'];
 }
 
 function draw() {
@@ -58,18 +70,34 @@ function draw() {
   T(R, 418, 44, 'öre/kWh', 'end');
 
   // facts
-  let best = -1, bv = 1e9, top = ci;
-  for (let i = ci; i < H.length; i++) { if (H[i].p > H[top].p) top = i;
+  let best = -1, bv = 1e9;
+  for (let i = ci; i < H.length; i++) {
     if (i + 2 < H.length) { const a = (H[i].p + H[i + 1].p + H[i + 2].p) / 3; if (a < bv) { bv = a; best = i; } } }
   let y = 462;
-  const row = (a, b, c) => { rule(y); T(L, y + 58, 42, a); T(R - 150, y + 58, 42, b, 'end'); T(R, y + 60, 50, c, 'end', 700); y += 84; };
-  if (best >= 0) row('Cheapest 3 hours', span(best, 3), num(bv));
-  row('Priciest hour', span(top, 1), num(H[top].p));
-  row('Average today', '', num(mean));
+  const row = (a, b, c) => { rule(y); T(L, y + 58, 42, a); T(R - 210, y + 58, 42, b, 'end'); T(R, y + 60, 50, c, 'end', 700); y += 84; };
+  // When does it get clearly cheaper than now, and what is waiting worth?
+  const cut = Math.max(20, Math.min(p * .6, mean * .5));
+  let next = p <= cut ? -1 : H.findIndex((e, i) => i > ci && e.p <= cut);
+  if (p > cut && next < 0 && best > ci && bv < p * .85) next = best; // flat day: the best there is
+  const when = i => (H[i].d === today ? '' : 'tomorrow ') + clock(H[i].at);
+  let ends = ci; while (ends < H.length && H[ends].p <= cut) ends++;
+  const vat = /before tax/.test(label) ? 1.25 : 1; // the spot price is quoted without VAT
+  const kr = best > ci ? Math.round((p - bv) / 100 * LOAD * vat) : 0;
+  if (best >= 0) row('Cheapest 3 hours', span(best, 3), num(bv) + ' öre');
+  if (p <= cut) row('Cheap until', '', ends < H.length ? clock(H[ends].at) : clock(new Date((H[ends - 1].h + 1) * 36e5)));
+  else row('Hold off big use until', next > 0 && H[next].d !== today ? 'Tomorrow' : '', next > 0 ? clock(H[next].at) : '\u2013');
+  row('Wash and tumble dry', kr >= 2 && p > cut ? 'Wait and save' : '', kr >= 2 && p > cut ? kr + ' kr' : p <= cut ? 'Now' : 'Any time');
+
+  const fresh = N && now / 1e3 - N.at < 6 * 3600;
+  const tip = !N ? null : fresh && N.heater > 0 && !(N.alarm > 0)
+    ? heaterTip(N, now, p, next > 0 ? when(next) : null)
+    : p <= cut ? ['Good time to use electricity', 'Run the dishwasher, laundry and dryer now']
+    : next > 0 ? [`It gets cheaper ${H[next].d === today ? 'at' : ''} ${when(next)}`.replace('  ', ' '), 'Save the dishwasher, laundry and baths until then']
+    : ['No cheaper hours in sight yet', 'Use what you need, but skip the tumble dryer'];
 
   // chart
   const y0 = 810, lo = Math.min(0, ...H.map(e => e.p)), hi = Math.max(1, ...H.map(e => e.p));
-  const y1 = (W ? 1172 : 1440) - (N ? 170 : 0), bot = lo < 0 ? y1 - 34 : y1, k = (bot - y0) / (hi - lo), z = y0 + hi * k, bw = (R - L) / H.length;
+  const y1 = (W ? 1282 : 1440) - (N ? 170 : 0) - (tip ? 124 : 0), bot = lo < 0 ? y1 - 34 : y1, k = (bot - y0) / (hi - lo), z = y0 + hi * k, bw = (R - L) / H.length;
   H.forEach((e, i) => { const x = L + i * bw, h = Math.max(2, Math.abs(e.p) * k), c = best >= 0 && i >= best && i < best + 3;
     o.push(`<rect x="${x + bw * .08}" y="${e.p >= 0 ? z - h : z}" width="${bw * .84}" height="${h}" fill="${i === ci ? '#000' : c ? '#fff' : i < ci ? '#ddd' : '#999'}"${c ? ' stroke="#000" stroke-width="3"' : ''}/>`);
     const hr = +clock(e.at).slice(0, 2);
@@ -81,7 +109,7 @@ function draw() {
   lab(Math.max); if (H.some(e => e.p < 0)) lab(Math.min);
 
   // heat pump
-  if (N) { const y = W ? 1080 : 1348, old = now / 1e3 - N.at > 6 * 3600;
+  if (N) { const y = (W ? 1190 : 1348) - (tip ? 124 : 0), old = now / 1e3 - N.at > 6 * 3600;
     const cell = (i, a, b) => { const x = L + i * 284; T(x, y + 50, 34, a); T(x, y + 116, 56, b, 'start', 700); };
     const deg = v => old || v == null ? '\u2013' : num(v) + '\u00b0', on = !old && N.heater > 0;
     rule(y);
@@ -96,13 +124,17 @@ function draw() {
       else cell(3, 'Clean filter', '\u2013');
     } }
 
+  if (tip) { const y = W ? 1230 : 1388;
+    o.push(`<rect x="${L}" y="${y}" width="10" height="104"/>`);
+    T(L + 34, y + 40, 38, tip[0], 'start', 700); T(L + 34, y + 92, 38, tip[1]); }
+
   // weather, every third hour
-  if (W) { rule(1250);
+  if (W) { rule(1360);
     for (let i = 0; i < 5; i++) { const w = W.hours[h0 + i * 3], cx = L + 110 + i * 220; if (!w) continue;
-      T(cx, 1306, 38, i ? clock(new Date((h0 + i * 3) * 36e5)) : 'Now', 'middle', i ? 400 : 700);
-      o.push(icon(w.code, w.day, cx - 50, 1328));
-      T(cx, 1482, 60, num(w.t) + '\u00b0', 'middle', 700);
-      T(cx, 1530, 34, w.mm >= .1 ? w.mm.toFixed(1) + ' mm' : Math.round(w.wind) + ' m/s', 'middle'); } }
+      T(cx, 1408, 36, i ? clock(new Date((h0 + i * 3) * 36e5)) : 'Now', 'middle', i ? 400 : 700);
+      o.push(icon(w.code, w.day, cx - 104, 1424));
+      T(cx + 10, 1488, 56, num(w.t) + '\u00b0', 'start', 700);
+      T(cx, 1546, 32, w.mm >= .1 ? w.mm.toFixed(1) + ' mm' : Math.round(w.wind) + ' m/s', 'middle'); } }
   T(L, 1608, 30, label + (W ? '. Weather: Vellinge, Open-Meteo' : '') + (N ? '. NIBE ' + clock(new Date(N.at * 1e3)) : ''));
   document.getElementById('s').innerHTML = `<svg width="1236" height="1648">${o.join('')}</svg>`;
 }

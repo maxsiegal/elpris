@@ -4,3 +4,4 @@ __pycache__/
 site/weather.json
 nibe.json
 site/frames.enc
+site/history.enc
