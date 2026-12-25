@@ -1,0 +1,16 @@
+name: Export usage (encrypted)
+on:
+  push: { branches: [main], paths: [export_usage.py] }
+permissions: { contents: read }
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 fetch_nibe.py
+        continue-on-error: true
+        env: { MYUPLINK_ID: "${{ secrets.MYUPLINK_ID }}", MYUPLINK_SECRET: "${{ secrets.MYUPLINK_SECRET }}" }
+      - run: python3 export_usage.py
+        env: { TIBBER_TOKEN: "${{ secrets.TIBBER_TOKEN }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: usage, path: usage.cms, retention-days: 1 }
