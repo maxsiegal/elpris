@@ -44,7 +44,7 @@ wifi_on() {
 fetch() {
   if wifi_on && curl -fsS -m 60 -o new.tgz "$URL?$(date +%s)" && tar -tzf new.tgz >/dev/null; then
     rm -f frames/*.png
-    tar -xzf new.tgz -C frames && say "downloaded $(ls frames | wc -l) images"
+    tar -xzf new.tgz -C frames && got=$(( $(date +%s) / 3600 )) && say "downloaded $(ls frames | wc -l) images"
   else
     say "download failed"
   fi
@@ -118,9 +118,10 @@ if [ "$MODE" = test ]; then
 fi
 
 while :; do
-  # Go online only when under 10 hours of images are left. In practice that is
-  # about once a day, after tomorrow's prices are published around 13:00.
-  [ -f "frames/$(( $(date +%s) / 3600 + 10 )).png" ] || fetch
+  # Go online every 3 hours for fresh weather, or hourly when under 10 hours of
+  # images are left (tomorrow's prices are published around 13:00).
+  h=$(( $(date +%s) / 3600 ))
+  if [ $(( h - ${got:-0} )) -ge 3 ] || [ ! -f "frames/$((h + 10)).png" ]; then fetch; fi
   draw
   nap $(( 3600 - $(date +%s) % 3600 + 5 ))
   [ "$(wc -c <log.txt)" -gt 200000 ] && { tail -n 300 log.txt >log.old; : >log.txt; }

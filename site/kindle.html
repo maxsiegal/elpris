@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Kindle display</title>
+<style>html,body{margin:0;background:#fff}svg{display:block}
+text{fill:#000;font-family:Helvetica,Arial,"Liberation Sans",sans-serif}
+.i{fill:none;stroke:#000;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}</style>
+</head><body><div id="s"></div><script>
+// Drawn once per hour by render_dashboard.py, at 1236x1648 in pure greys.
+let S, W, ready = false;
+const TZ = 'Europe/Stockholm', L = 68, R = 1168;
+const fmt = (d, o) => new Intl.DateTimeFormat('en-GB', {timeZone: TZ, ...o}).format(d);
+const clock = d => fmt(d, {hour: '2-digit', minute: '2-digit', hour12: false});
+const dayOf = d => fmt(d, {year: 'numeric', month: '2-digit', day: '2-digit'});
+const num = v => String(Math.round(v) || 0).replace('-', '\u2212');
+const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+
+function icon(code, day, x, y) { // 100x80 box
+  const cloud = (dx, dy) => `<path class="i" style="fill:#fff" transform="translate(${dx} ${dy})" d="M24 58a18 18 0 0 1 0-36 25 25 0 0 1 48-5 20 20 0 0 1 4 41z"/>`;
+  const sun = (cx, cy, r) => { let o = `<circle class="i" cx="${cx}" cy="${cy}" r="${r}"/>`;
+    for (let a = 0; a < 8; a++) { const c = Math.cos(a * Math.PI / 4), s = Math.sin(a * Math.PI / 4);
+      o += `<path class="i" d="M${cx + c * (r + 9)} ${cy + s * (r + 9)}L${cx + c * (r + 18)} ${cy + s * (r + 18)}"/>`; } return o; };
+  const moon = (dx, dy, k) => `<path class="i" transform="translate(${dx} ${dy}) scale(${k})" d="M40 6a30 30 0 1 0 30 42A25 25 0 0 1 40 6z"/>`;
+  const drops = n => [30, 50, 70].slice(0, n).map(a => `<path class="i" d="M${a} 62l-6 14"/>`).join('');
+  const flakes = [28, 50, 72].map(a => `<circle cx="${a}" cy="70" r="5"/>`).join('');
+  let g;
+  if (code <= 1) g = day ? sun(50, 40, 19) : moon(8, 2, 1);
+  else if (code === 2) g = (day ? sun(66, 26, 14) : moon(46, -4, .7)) + cloud(0, 16);
+  else if (code === 3) g = cloud(0, 10);
+  else if (code <= 48) g = cloud(0, -6) + '<path class="i" d="M12 64H88M24 76H76"/>';
+  else if ((code >= 71 && code <= 77) || code === 85 || code === 86) g = cloud(0, -6) + flakes;
+  else if (code >= 95) g = cloud(0, -6) + '<path class="i" d="M54 50l-10 14h12l-8 14"/>';
+  else g = cloud(0, -6) + drops(3);
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+
+function draw() {
+  const now = new Date(), o = [];
+  const T = (x, y, z, s, a = 'start', w = 400) => o.push(`<text x="${x}" y="${y}" font-size="${z}" text-anchor="${a}" font-weight="${w}">${s}</text>`);
+  const rule = y => o.push(`<rect x="${L}" y="${y}" width="${R - L}" height="2"/>`);
+  // hourly averages, from the start of today
+  const by = new Map();
+  for (const [iso, p] of S) { const h = Math.floor(new Date(iso) / 36e5); by.has(h) ? by.get(h).push(p) : by.set(h, [p]); }
+  const today = dayOf(now), h0 = Math.floor(now / 36e5);
+  const H = [...by].map(([h, v]) => ({h, p: avg(v), at: new Date(h * 36e5)})).map(e => ({...e, d: dayOf(e.at)})).filter(e => e.h >= h0 || e.d === today);
+  const ci = H.findIndex(e => e.h === h0), mean = avg(H.filter(e => e.d === today).map(e => e.p)), p = H[ci].p;
+  const span = (a, n) => `${H[a].d === today ? '' : 'Tomorrow '}${clock(H[a].at)}\u2013${clock(new Date((H[a].h + n) * 36e5))}`;
+
+  // date and sun
+  T(L, 112, 54, fmt(now, {weekday: 'long', day: 'numeric', month: 'long'}).replace(',', ''), 'start', 700);
+  const sun = W && W.sun.find(s => dayOf(new Date(s[0] * 1e3)) === today);
+  if (sun) T(R, 110, 36, `Sun ${clock(new Date(sun[0] * 1e3))}\u2013${clock(new Date(sun[1] * 1e3))}`, 'end');
+  rule(142);
+
+  // price now
+  const word = p < 20 || p < mean * .8 ? 'Cheap' : p > mean * 1.2 && p > mean + 20 ? 'Expensive' : 'Normal';
+  T(L - 10, 420, 290, num(p), 'start', 700);
+  T(R, 262, 60, word, 'end', 700);
+  T(R, 322, 44, span(ci, 1), 'end');
+  T(R, 418, 44, 'öre/kWh', 'end');
+
+  // facts
+  let best = -1, bv = 1e9, top = ci;
+  for (let i = ci; i < H.length; i++) { if (H[i].p > H[top].p) top = i;
+    if (i + 2 < H.length) { const a = (H[i].p + H[i + 1].p + H[i + 2].p) / 3; if (a < bv) { bv = a; best = i; } } }
+  let y = 462;
+  const row = (a, b, c) => { rule(y); T(L, y + 58, 42, a); T(R - 150, y + 58, 42, b, 'end'); T(R, y + 60, 50, c, 'end', 700); y += 84; };
+  if (best >= 0) row('Cheapest 3 hours', span(best, 3), num(bv));
+  row('Priciest hour', span(top, 1), num(H[top].p));
+  row('Average today', '', num(mean));
+
+  // chart
+  const y0 = 810, lo = Math.min(0, ...H.map(e => e.p)), hi = Math.max(1, ...H.map(e => e.p));
+  const y1 = W ? 1172 : 1440, bot = lo < 0 ? y1 - 34 : y1, k = (bot - y0) / (hi - lo), z = y0 + hi * k, bw = (R - L) / H.length;
+  H.forEach((e, i) => { const x = L + i * bw, h = Math.max(2, Math.abs(e.p) * k), c = best >= 0 && i >= best && i < best + 3;
+    o.push(`<rect x="${x + bw * .08}" y="${e.p >= 0 ? z - h : z}" width="${bw * .84}" height="${h}" fill="${i === ci ? '#000' : c ? '#fff' : i < ci ? '#ddd' : '#999'}"${c ? ' stroke="#000" stroke-width="3"' : ''}/>`);
+    const hr = +clock(e.at).slice(0, 2);
+    if (hr % (H.length > 30 ? 6 : 3) === 0) T(x + bw / 2, y1 + 44, 34, String(hr).padStart(2, '0'), 'middle');
+    if (hr === 0 && i) { o.push(`<path d="M${x} ${y0 - 45}V${y1}" stroke="#000" stroke-width="2" stroke-dasharray="4 6"/>`); T(x + 14, y0 - 20, 34, 'Tomorrow'); } });
+  o.push(`<rect x="${L}" y="${z}" width="${R - L}" height="2"/>`);
+  const lab = f => { const v = f(...H.map(e => e.p)), i = H.findIndex(e => e.p === v), a = i < 2 ? 'start' : i > H.length - 3 ? 'end' : 'middle';
+    T(L + i * bw + (a === 'start' ? 0 : a === 'end' ? bw : bw / 2), v >= 0 ? z - v * k - 12 : z - v * k + 36, 34, num(v), a, 700); };
+  lab(Math.max); if (H.some(e => e.p < 0)) lab(Math.min);
+
+  // weather, every third hour
+  if (W) { rule(1250);
+    for (let i = 0; i < 5; i++) { const w = W.hours[h0 + i * 3], cx = L + 110 + i * 220; if (!w) continue;
+      T(cx, 1306, 38, i ? clock(new Date((h0 + i * 3) * 36e5)) : 'Now', 'middle', i ? 400 : 700);
+      o.push(icon(w.code, w.day, cx - 50, 1328));
+      T(cx, 1482, 60, num(w.t) + '\u00b0', 'middle', 700);
+      T(cx, 1530, 34, w.mm >= .1 ? w.mm.toFixed(1) + ' mm' : Math.round(w.wind) + ' m/s', 'middle'); } }
+  T(L, 1608, 30, label + (W ? '. Weather: Malmö, Open-Meteo' : ''));
+  document.getElementById('s').innerHTML = `<svg width="1236" height="1648">${o.join('')}</svg>`;
+}
+let label;
+(async () => {
+  const d = await (await fetch('prices.json')).json(); S = d.slots; label = d.label;
+  try { const r = await fetch('weather.json'); if (r.ok) W = await r.json(); } catch (e) {}
+  ready = true;
+})();
+</script></body></html>

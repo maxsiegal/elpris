@@ -1,4 +1,4 @@
-"""Pre-renders site/index.html as grayscale PNGs for a jailbroken Kindle
+"""Pre-renders site/kindle.html as grayscale PNGs for a jailbroken Kindle
 Paperwhite 11 (1236x1648), one image per hour from now until prices run out.
 
 site/frames.tar.gz   <hours since 1970>.png for each hour; the Kindle picks by clock
@@ -37,8 +37,8 @@ with sync_playwright() as p, tarfile.open(os.path.join(SITE, "frames.tar.gz"), "
     browser = p.chromium.launch(executable_path=os.environ.get("CHROME"))
     page = browser.new_page(viewport={"width": W, "height": H})
     page.clock.set_fixed_time(dt.datetime.fromtimestamp(hours[0] * 3600 + 60, dt.timezone.utc))
-    page.goto(f"http://127.0.0.1:{srv.server_port}/index.html?hourly")
-    page.wait_for_function("data !== null")
+    page.goto(f"http://127.0.0.1:{srv.server_port}/kindle.html")
+    page.wait_for_function("ready")
     for h in hours:
         page.clock.set_fixed_time(dt.datetime.fromtimestamp(h * 3600 + 60, dt.timezone.utc))
         page.evaluate("draw()")

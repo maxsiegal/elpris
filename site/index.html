@@ -9,8 +9,6 @@ svg{display:block}text{fill:#000}
 <script>
 // Plain ES5 on purpose: the Kindle browser is old.
 var data=null,last='';
-// ?hourly: used for the pre-rendered Kindle images, which each stand for a whole hour
-var HOURLY=/[?&]hourly/.test(location.search);
 function hh(s){return s.substr(11,5)}
 function f(v){return String(Math.round(v))}
 function avg(a){for(var i=0,t=0;i<a.length;i++)t+=a[i];return t/a.length}
@@ -30,7 +28,7 @@ function draw(){
   while(hrs[first].d!==day)first++;
   hrs=hrs.slice(first);ci-=first;
   for(i=0;i<hrs.length;i++)if(hrs[i].d===day)today.push(hrs[i].p);
-  var mean=avg(today),p=HOURLY?hrs[ci].p:S[cur][1],word=p<mean*.8?'Cheap now':p>mean*1.2?'Expensive now':'Normal now';
+  var mean=avg(today),p=S[cur][1],word=p<mean*.8?'Cheap now':p>mean*1.2?'Expensive now':'Normal now';
   // cheapest three hours in a row, and priciest hour, from now on
   var best=-1,bv=1e9,top=ci;
   for(i=ci;i<hrs.length;i++){if(hrs[i].p>hrs[top].p)top=i;if(i+2<hrs.length){var a=(hrs[i].p+hrs[i+1].p+hrs[i+2].p)/3;if(a<bv){bv=a;best=i}}}
@@ -38,7 +36,7 @@ function draw(){
   function when(i){return hrs[i].d===day?'':'Tomorrow '}
   var land=W>H,m=(land?H:W)*.055,u=(land?Math.min(H,W*.62):Math.min(W,H*.72)),cw=land?W*.4:W-2*m;
   // current price
-  var y=m+u*.05;T(m,y,u*.05,word+(HOURLY?', '+hh(hrs[ci].s)+'\u2013'+end(ci):''),'start',700);
+  var y=m+u*.05;T(m,y,u*.05,word,'start',700);
   y+=u*.27;var ps=f(p),fs=u*(ps.length>3?.24:.31)*(land?.78:1);T(m-u*.01,y,fs,ps,'start',700);
   T(m+fs*.56*ps.length+u*.015,y,u*.055,'öre/kWh');
   // facts
