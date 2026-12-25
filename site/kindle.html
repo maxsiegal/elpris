@@ -87,7 +87,7 @@ function draw() {
       o.push(icon(w.code, w.day, cx - 50, 1328));
       T(cx, 1482, 60, num(w.t) + '\u00b0', 'middle', 700);
       T(cx, 1530, 34, w.mm >= .1 ? w.mm.toFixed(1) + ' mm' : Math.round(w.wind) + ' m/s', 'middle'); } }
-  T(L, 1608, 30, label + (W ? '. Weather: Malmö, Open-Meteo' : ''));
+  T(L, 1608, 30, label + (W ? '. Weather: Vellinge, Open-Meteo' : ''));
   document.getElementById('s').innerHTML = `<svg width="1236" height="1648">${o.join('')}</svg>`;
 }
 let label;

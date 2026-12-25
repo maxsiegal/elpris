@@ -1,8 +1,8 @@
-"""Writes site/weather.json: hourly forecast and sun times for Malmo, from
-Open-Meteo (free, no key). A city rather than an address, as the page is public."""
+"""Writes site/weather.json: hourly forecast and sun times for Vellinge, from
+Open-Meteo (free, no key). Town centre, not an address, as the page is public."""
 import json, os, sys, time, urllib.request
 
-URL = ("https://api.open-meteo.com/v1/forecast?latitude=55.6&longitude=13.0"
+URL = ("https://api.open-meteo.com/v1/forecast?latitude=55.47&longitude=13.02"
        "&hourly=temperature_2m,precipitation,weather_code,wind_speed_10m,is_day"
        "&daily=sunrise,sunset&timezone=Europe%2FStockholm&timeformat=unixtime"
        "&wind_speed_unit=ms&forecast_days=4")
