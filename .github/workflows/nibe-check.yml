@@ -1,0 +1,14 @@
+name: NIBE check
+on:
+  workflow_dispatch:
+  push: { branches: [main], paths: [nibe_check.py] }
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 nibe_check.py
+        env:
+          MYUPLINK_ID: "${{ secrets.MYUPLINK_ID }}"
+          MYUPLINK_SECRET: "${{ secrets.MYUPLINK_SECRET }}"
