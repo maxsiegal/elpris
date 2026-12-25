@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 fetch_prices.py
         env: { TIBBER_TOKEN: "${{ secrets.TIBBER_TOKEN }}" }
-      - name: Render dashboard.png (for the jailbroken Kindle)
+      - name: Render hourly images (for the jailbroken Kindle)
         run: |
           pip install playwright pillow
           playwright install --with-deps chromium
