@@ -2,3 +2,5 @@ site/dashboard.png
 site/frames.tar.gz
 __pycache__/
 site/weather.json
+nibe.json
+site/frames.enc

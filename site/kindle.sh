@@ -6,7 +6,7 @@
 # brings the normal Kindle back.
 PATH=/usr/sbin:/usr/bin:/sbin:/bin:$PATH
 D=${D:-/mnt/us/dashboard}
-URL=${URL:-https://maxsiegal.github.io/elpris/frames.tar.gz}
+SITE=${SITE:-https://maxsiegal.github.io/elpris}
 FB=${FB:-/mnt/us/libkh/bin/fbink}
 RTCS=${RTCS:-/sys/class/rtc}
 POWER=${POWER:-/sys/power/state}
@@ -49,14 +49,25 @@ wifi_on() {
   say "Wi-Fi did not connect"; return 1
 }
 
+# With a key file: the encrypted images, which include heat pump data
+download() {
+  if [ -s key ]; then
+    curl -fsS -m 60 -o new.enc "$SITE/frames.enc?$(date +%s)" &&
+      tail -c +34 new.enc | openssl enc -d -aes-256-cbc -K "$(cat key)" -iv "$(head -c 32 new.enc)" >new.tgz &&
+      tar -tzf new.tgz >/dev/null && return 0
+    say "encrypted images failed, using the public ones"
+  fi
+  curl -fsS -m 60 -o new.tgz "$SITE/frames.tar.gz?$(date +%s)"
+}
+
 fetch() {
-  if wifi_on && curl -fsS -m 60 -o new.tgz "$URL?$(date +%s)" && tar -tzf new.tgz >/dev/null; then
+  if wifi_on && download && tar -tzf new.tgz >/dev/null; then
     rm -f frames/*.png
     tar -xzf new.tgz -C frames && got=$(( $(date +%s) / 3600 )) && say "downloaded $(ls frames | wc -l) images"
   else
     say "download failed"
   fi
-  rm -f new.tgz
+  rm -f new.tgz new.enc
   prop com.lab126.cmd wirelessEnable 0
   sleep 5   # the Wi-Fi driver blocks sleep until it has shut down
 }
@@ -128,10 +139,11 @@ if [ "$MODE" = test ]; then
 fi
 
 while :; do
-  # Go online every 3 hours for fresh weather, or hourly when under 10 hours of
+  # Go online every 3 hours for fresh weather, or hourly with heat pump data or
+  # when under 10 hours of
   # images are left (tomorrow's prices are published around 13:00).
   h=$(( $(date +%s) / 3600 ))
-  if [ $(( h - ${got:-0} )) -ge 3 ] || [ ! -f "frames/$((h + 10)).png" ]; then fetch; fi
+  if [ $(( h - ${got:-0} )) -ge 3 ] || [ -s key ] || [ ! -f "frames/$((h + 10)).png" ]; then fetch; fi
   draw
   nap $(( 3600 - $(date +%s) % 3600 + 5 ))
   [ "$(wc -c <log.txt)" -gt 200000 ] && { tail -n 300 log.txt >log.old; : >log.txt; }

@@ -2,11 +2,11 @@
 <html lang="en"><head><meta charset="utf-8"><title>Kindle display</title>
 <style>html,body{margin:0;background:#fff}svg{display:block}
 text{fill:#000;font-family:Helvetica,Arial,"Liberation Sans",sans-serif}
-.i{fill:none;stroke:#000;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}</style>
+.inv text{fill:#fff}.i{fill:none;stroke:#000;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}</style>
 </head><body><div id="s"></div><script>
 // Drawn once per hour by render_dashboard.py, at 1236x1648 in pure greys.
-let S, W, ready = false;
-const TZ = 'Europe/Stockholm', L = 68, R = 1168;
+let S, W, N = null, ready = false; // N: heat pump, handed in by render_dashboard.py, never public
+const W1 = 1236, TZ = 'Europe/Stockholm', L = 68, R = 1168;
 const fmt = (d, o) => new Intl.DateTimeFormat('en-GB', {timeZone: TZ, ...o}).format(d);
 const clock = d => fmt(d, {hour: '2-digit', minute: '2-digit', hour12: false});
 const dayOf = d => fmt(d, {year: 'numeric', month: '2-digit', day: '2-digit'});
@@ -69,7 +69,7 @@ function draw() {
 
   // chart
   const y0 = 810, lo = Math.min(0, ...H.map(e => e.p)), hi = Math.max(1, ...H.map(e => e.p));
-  const y1 = W ? 1172 : 1440, bot = lo < 0 ? y1 - 34 : y1, k = (bot - y0) / (hi - lo), z = y0 + hi * k, bw = (R - L) / H.length;
+  const y1 = (W ? 1172 : 1440) - (N ? 170 : 0), bot = lo < 0 ? y1 - 34 : y1, k = (bot - y0) / (hi - lo), z = y0 + hi * k, bw = (R - L) / H.length;
   H.forEach((e, i) => { const x = L + i * bw, h = Math.max(2, Math.abs(e.p) * k), c = best >= 0 && i >= best && i < best + 3;
     o.push(`<rect x="${x + bw * .08}" y="${e.p >= 0 ? z - h : z}" width="${bw * .84}" height="${h}" fill="${i === ci ? '#000' : c ? '#fff' : i < ci ? '#ddd' : '#999'}"${c ? ' stroke="#000" stroke-width="3"' : ''}/>`);
     const hr = +clock(e.at).slice(0, 2);
@@ -80,6 +80,22 @@ function draw() {
     T(L + i * bw + (a === 'start' ? 0 : a === 'end' ? bw : bw / 2), v >= 0 ? z - v * k - 12 : z - v * k + 36, 34, num(v), a, 700); };
   lab(Math.max); if (H.some(e => e.p < 0)) lab(Math.min);
 
+  // heat pump
+  if (N) { const y = W ? 1080 : 1348, old = now / 1e3 - N.at > 6 * 3600;
+    const cell = (i, a, b) => { const x = L + i * 284; T(x, y + 50, 34, a); T(x, y + 116, 56, b, 'start', 700); };
+    const deg = v => old || v == null ? '\u2013' : num(v) + '\u00b0', on = !old && N.heater > 0;
+    rule(y);
+    if (N.alarm > 0 && !old) o.push(`<rect x="${L}" y="${y + 14}" width="${R - L}" height="126"/><text x="${W1 / 2}" y="${y + 96}" font-size="54" font-weight="700" text-anchor="middle" style="fill:#fff">Heat pump alarm: check it</text>`);
+    else {
+      cell(0, 'Hot water', deg(N.hotwater));
+      cell(1, 'Indoor air', deg(N.air));
+      if (on) o.push(`<rect x="${L + 2 * 284 - 16}" y="${y + 14}" width="268" height="126"/><g class="inv">`);
+      cell(2, 'Backup heater', old || N.heater == null ? '\u2013' : on ? N.heater.toFixed(1) + ' kW' : 'Off');
+      if (on) o.push('</g>');
+      if (N.filter) { const d = Math.ceil((N.filter - now / 1e3) / 86400); cell(3, 'Clean filter', d > 0 ? d + (d === 1 ? ' day' : ' days') : 'Now'); }
+      else cell(3, 'Clean filter', '\u2013');
+    } }
+
   // weather, every third hour
   if (W) { rule(1250);
     for (let i = 0; i < 5; i++) { const w = W.hours[h0 + i * 3], cx = L + 110 + i * 220; if (!w) continue;
@@ -87,7 +103,7 @@ function draw() {
       o.push(icon(w.code, w.day, cx - 50, 1328));
       T(cx, 1482, 60, num(w.t) + '\u00b0', 'middle', 700);
       T(cx, 1530, 34, w.mm >= .1 ? w.mm.toFixed(1) + ' mm' : Math.round(w.wind) + ' m/s', 'middle'); } }
-  T(L, 1608, 30, label + (W ? '. Weather: Vellinge, Open-Meteo' : ''));
+  T(L, 1608, 30, label + (W ? '. Weather: Vellinge, Open-Meteo' : '') + (N ? '. NIBE ' + clock(new Date(N.at * 1e3)) : ''));
   document.getElementById('s').innerHTML = `<svg width="1236" height="1648">${o.join('')}</svg>`;
 }
 let label;

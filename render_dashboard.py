@@ -3,6 +3,8 @@ Paperwhite 11 (1236x1648), one image per hour from now until prices run out.
 
 site/frames.tar.gz   <hours since 1970>.png for each hour; the Kindle picks by clock
 site/dashboard.png   the current hour, for looking at in a browser
+site/frames.enc      the same images plus heat pump data, encrypted with KINDLE_KEY
+                     (32 hex characters of IV, a newline, then AES-256-CBC)
 
 Needs: pip install playwright pillow; playwright install chromium"""
 import datetime as dt
@@ -11,7 +13,9 @@ import http.server
 import io
 import json
 import os
-import shutil
+import re
+import secrets
+import subprocess
 import tarfile
 import threading
 import time
@@ -19,7 +23,8 @@ import time
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
-SITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site")
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SITE = os.path.join(ROOT, "site")
 W, H = 1236, 1648
 
 handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=SITE)
@@ -33,23 +38,57 @@ hours = [h for h in hours if h >= now]
 if not hours:
     raise SystemExit("prices.json has no current prices")
 
-with sync_playwright() as p, tarfile.open(os.path.join(SITE, "frames.tar.gz"), "w:gz") as tar:
+
+def heat_pump():
+    try:
+        n = json.load(open(os.path.join(ROOT, "nibe.json")))
+    except FileNotFoundError:
+        return None
+    cleaned = json.load(open(os.path.join(ROOT, "filter.json")))["cleaned"]
+    if cleaned:
+        months = n.get("filter_months") or 0
+        days = 30 * int(months) if 1 <= months <= 24 else 90
+        n["filter"] = dt.datetime.fromisoformat(cleaned).timestamp() + days * 86400
+    return n
+
+
+def render(page, preview=None):
+    """All hours as a tar.gz, in memory."""
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as tar:
+        for h in hours:
+            page.clock.set_fixed_time(dt.datetime.fromtimestamp(h * 3600 + 60, dt.timezone.utc))
+            page.evaluate("draw()")
+            buf = io.BytesIO()
+            Image.open(io.BytesIO(page.screenshot())).convert("L").save(buf, "PNG")
+            if preview and h == hours[0]:
+                with open(preview, "wb") as f:
+                    f.write(buf.getvalue())
+            info = tarfile.TarInfo(f"{h}.png")
+            info.size, info.mtime = buf.tell(), int(time.time())
+            buf.seek(0)
+            tar.addfile(info, buf)
+    return out.getvalue()
+
+
+with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get("CHROME"))
     page = browser.new_page(viewport={"width": W, "height": H})
     page.clock.set_fixed_time(dt.datetime.fromtimestamp(hours[0] * 3600 + 60, dt.timezone.utc))
     page.goto(f"http://127.0.0.1:{srv.server_port}/kindle.html")
     page.wait_for_function("ready")
-    for h in hours:
-        page.clock.set_fixed_time(dt.datetime.fromtimestamp(h * 3600 + 60, dt.timezone.utc))
-        page.evaluate("draw()")
-        buf = io.BytesIO()
-        Image.open(io.BytesIO(page.screenshot())).convert("L").save(buf, "PNG")
-        info = tarfile.TarInfo(f"{h}.png")
-        info.size, info.mtime = buf.tell(), int(time.time())
-        buf.seek(0)
-        tar.addfile(info, buf)
-        if h == hours[0]:
-            with open(os.path.join(SITE, "dashboard.png"), "wb") as f:
-                f.write(buf.getvalue())
+    with open(os.path.join(SITE, "frames.tar.gz"), "wb") as f:
+        f.write(render(page, os.path.join(SITE, "dashboard.png")))
+    key = os.environ.get("KINDLE_KEY", "").strip()
+    if re.fullmatch(r"[0-9a-f]{64}", key):
+        page.evaluate("n => { N = n }", heat_pump())
+        iv = secrets.token_hex(16)
+        enc = subprocess.run(["openssl", "enc", "-aes-256-cbc", "-K", key, "-iv", iv],
+                             input=render(page, os.environ.get("PRIVATE_PREVIEW")), capture_output=True, check=True).stdout
+        with open(os.path.join(SITE, "frames.enc"), "wb") as f:
+            f.write(iv.encode() + b"\n" + enc)
+        print("wrote encrypted images")
+    elif key:
+        print("KINDLE_KEY is not 64 hex characters, skipping encrypted images")
     browser.close()
 print(f"wrote {len(hours)} images")
