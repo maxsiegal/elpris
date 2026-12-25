@@ -1,13 +1,12 @@
 """Renders site/index.html (with the current site/prices.json) to a grayscale
 PNG sized for a Kindle Paperwhite (11th gen, 1236x1648), for devices that
-can't run the live page themselves. Requires: pip install playwright,
-then `playwright install chromium`. Also uses ImageMagick's `convert`."""
+can't run the live page themselves. Requires: pip install playwright pillow,
+then `playwright install chromium`."""
 import http.server
 import os
-import subprocess
-import sys
 import threading
 
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 SITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site")
@@ -35,7 +34,6 @@ with sync_playwright() as p:
     browser.close()
 
 # Kindle's eips/FBInk is happiest with plain 8-bit grayscale, no alpha.
-subprocess.run(["convert", raw, "-colorspace", "Gray", "-depth", "8",
-                 "-type", "Grayscale", out], check=True)
+Image.open(raw).convert("L").save(out)
 os.remove(raw)
 print("wrote", out)

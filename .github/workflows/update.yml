@@ -17,7 +17,7 @@ jobs:
         env: { TIBBER_TOKEN: "${{ secrets.TIBBER_TOKEN }}" }
       - name: Render dashboard.png (for the jailbroken Kindle)
         run: |
-          pip install playwright
+          pip install playwright pillow
           playwright install --with-deps chromium
           python3 render_dashboard.py
       - name: Save prices (also keeps the schedule from being paused)
