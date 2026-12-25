@@ -8,6 +8,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 live_amps.py
-        env: { MYUPLINK_ID: "${{ secrets.MYUPLINK_ID }}", MYUPLINK_SECRET: "${{ secrets.MYUPLINK_SECRET }}" }
+        env: { MYUPLINK_ID: "${{ secrets.MYUPLINK_ID }}", MYUPLINK_SECRET: "${{ secrets.MYUPLINK_SECRET }}", KINDLE_KEY: "${{ secrets.KINDLE_KEY }}" }
       - uses: actions/upload-artifact@v4
         with: { name: amps, path: amps.cms, retention-days: 1 }
