@@ -1,11 +1,10 @@
-"""Samples the heat pump's current sensors for a few minutes. The output is
+"""Takes a short snapshot of all heat pump values. The output is
 encrypted to analysis-cert.pem; the public log shows progress only."""
 import json, os, subprocess, time, urllib.parse, urllib.request
 
-RUN = 3  # change to start another run
+RUN = 4  # change to start another run
 MINUTES = 0.4
 API = "https://api.myuplink.com"
-IDS = "40079,40081,40083,43084,43427,49994,47376,47137,47370,40067,40013"
 
 
 def call(path, data=None, token=None):
@@ -25,8 +24,8 @@ rows, end = [], time.time() + MINUTES * 60
 print("sampling", flush=True)
 while time.time() < end:
     try:
-        p = call(f"/v2/devices/{dev}/points?parameters={IDS}", token=token)
-        rows.append({"t": time.time(), **{x["parameterId"]: [x["value"], x["timestamp"]] for x in p}})
+        p = call(f"/v2/devices/{dev}/points", token=token)
+        rows.append({"t": time.time(), **{x["parameterId"]: [x["value"], x["timestamp"], x["parameterName"], x["parameterUnit"]] for x in p}})
     except Exception as e:
         print("skip", type(e).__name__)
     time.sleep(10)
