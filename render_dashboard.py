@@ -20,7 +20,7 @@ import tarfile
 import threading
 import time
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -52,22 +52,35 @@ def heat_pump():
     return n
 
 
+def message(text, size, height):
+    """A white image with one centred line, for the Kindle's own notices."""
+    im = Image.new("L", (W, height), 255)
+    ImageDraw.Draw(im).text((W / 2, height / 2), text, 0, ImageFont.load_default(size), "mm")
+    return im
+
+
 def render(page, preview=None):
-    """All hours as a tar.gz, in memory."""
+    """All hours as a tar.gz, in memory. The Kindle hangs upside down (its power
+    button is on the bottom edge), so everything in the archive is turned 180 degrees."""
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode="w:gz") as tar:
-        for h in hours:
-            page.clock.set_fixed_time(dt.datetime.fromtimestamp(h * 3600 + 60, dt.timezone.utc))
-            page.evaluate("draw()")
+        def add(name, im):
             buf = io.BytesIO()
-            Image.open(io.BytesIO(page.screenshot())).convert("L").save(buf, "PNG")
-            if preview and h == hours[0]:
-                with open(preview, "wb") as f:
-                    f.write(buf.getvalue())
-            info = tarfile.TarInfo(f"{h}.png")
+            im.transpose(Image.Transpose.ROTATE_180).save(buf, "PNG")
+            info = tarfile.TarInfo(name)
             info.size, info.mtime = buf.tell(), int(time.time())
             buf.seek(0)
             tar.addfile(info, buf)
+
+        add("none.png", message("No current prices. Check the Wi-Fi.", 56, H))
+        add("low.png", message("Battery low - please charge", 40, 64))
+        for h in hours:
+            page.clock.set_fixed_time(dt.datetime.fromtimestamp(h * 3600 + 60, dt.timezone.utc))
+            page.evaluate("draw()")
+            im = Image.open(io.BytesIO(page.screenshot())).convert("L")
+            if preview and h == hours[0]:
+                im.save(preview, "PNG")
+            add(f"{h}.png", im)
     return out.getvalue()
 
 

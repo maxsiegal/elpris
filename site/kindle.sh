@@ -76,12 +76,17 @@ draw() {
   f=frames/$(( $(date +%s) / 3600 )).png
   if [ -f "$f" ]; then
     "$FB" -q -c -f -g file="$f" || eips -f -g "$f"
+  elif [ -f frames/none.png ]; then
+    "$FB" -q -c -f -g file=frames/none.png
+    say "no image for this hour"
   else
     "$FB" -q -c -f -m -y 20 "No current prices. Check the Wi-Fi."
     say "no image for this hour"
   fi
   b=$(battery)
-  [ -n "$b" ] && [ "$b" -le 10 ] && "$FB" -q -m -y -2 "Battery $b% - please charge"
+  # The Kindle hangs upside down and the images are already turned, so the top
+  # edge of the screen is the bottom edge as seen on the wall
+  [ -n "$b" ] && [ "$b" -le 10 ] && "$FB" -q -g file=frames/low.png,x=0,y=0
   [ -n "$1" ] && "$FB" -q -m -y -2 "$1"
   sleep 2   # let the screen finish before sleeping
 }
