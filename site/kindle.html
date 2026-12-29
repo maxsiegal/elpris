@@ -145,7 +145,7 @@ function draw() {
       if (on) o.push(`<rect x="${L + 2 * 284 - 16}" y="${y + 14}" width="268" height="126"/><g class="inv">`);
       cell(2, fresh || old ? 'Backup heater' : `Backup, ${clock(new Date(N.at * 1e3))}`, old || N.heater == null ? '\u2013' : on ? N.heater.toFixed(1) + ' kW' : N.heater > 0 ? 'Was on' : fresh ? 'Off' : 'Was off');
       if (on) o.push('</g>');
-      if (N.filter) { const d = Math.ceil((N.filter - now / 1e3) / 86400); cell(3, 'Clean filter', d > 0 ? d + (d === 1 ? ' day' : ' days') : 'Now'); }
+      if (N.filter) { const d = Math.ceil((N.filter - now / 1e3) / 86400); cell(3, N.filter_new ? 'New filter' : 'Clean filter', d > 0 ? d + (d === 1 ? ' day' : ' days') : 'Now'); }
       else cell(3, 'Clean filter', '\u2013');
     } }
 

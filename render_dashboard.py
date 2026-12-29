@@ -44,11 +44,14 @@ def heat_pump():
         n = json.load(open(os.path.join(ROOT, "nibe.json")))
     except FileNotFoundError:
         return None
-    cleaned = json.load(open(os.path.join(ROOT, "filter.json")))["cleaned"]
+    f = json.load(open(os.path.join(ROOT, "filter.json")))
+    cleaned = f["cleaned"]
     if cleaned:
         months = n.get("filter_months") or 0
         days = 30 * int(months) if 1 <= months <= 24 else 90
         n["filter"] = dt.datetime.fromisoformat(cleaned).timestamp() + days * 86400
+        if f.get("replaced"):  # NIBE: a new filter after about a year
+            n["filter_new"] = dt.datetime.fromisoformat(f["replaced"]).timestamp() + 365 * 86400 <= n["filter"]
     return n
 
 
