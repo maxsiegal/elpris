@@ -95,6 +95,7 @@ with sync_playwright() as p:
     key = os.environ.get("KINDLE_KEY", "").strip()
     if re.fullmatch(r"[0-9a-f]{64}", key):
         page.evaluate("n => { N = n }", heat_pump())
+        page.evaluate("b => { B = b }", json.load(open(os.path.join(ROOT, "bins.json"))))
         iv = secrets.token_hex(16)
         enc = subprocess.run(["openssl", "enc", "-aes-256-cbc", "-K", key, "-iv", iv],
                              input=render(page, os.environ.get("PRIVATE_PREVIEW")), capture_output=True, check=True).stdout

@@ -44,6 +44,30 @@ function heaterTip(n, now, price, cheap) {
   return [`Cold outside (${num(n.outdoor)}\u00b0), so the pump needs help`, cheap ? `Normal. Save big appliances until ${cheap}` : 'Normal in winter. Keep doors and windows shut'];
 }
 
+// One line for the way out of the door, from the next 10 hours
+// Bins: B = {"YYYY-MM-DD": "bin 1"}, handed in by render_dashboard.py, never public
+let B = null;
+function binsLine(now) {
+  if (!B) return null;
+  const today = dayOf(now), next = dayOf(new Date(+now + 864e5)), iso = d => d.split('/').reverse().join('-');
+  const hr = +clock(now).slice(0, 2);
+  if (B[iso(today)] && hr < 20) return `Collection today: ${B[iso(today)]}`;
+  if (B[iso(next)]) return `Out tonight: ${B[iso(next)]}`;
+  return null;
+}
+function goingOut(h0) {
+  const F = []; for (let h = h0; h < h0 + 10; h++) if (W.hours[h]) F.push({...W.hours[h], h});
+  if (!F.length) return null;
+  const at = e => clock(new Date(e.h * 36e5)), wet = e => e.mm >= .2, i = F.findIndex(wet), o = [];
+  const snow = e => (e.code >= 71 && e.code <= 77) || e.code === 85 || e.code === 86;
+  if (i >= 0) { const what = snow(F[i]) ? 'Snow' : 'Rain', end = F.findIndex((e, j) => j > i && !wet(e));
+    o.push(i ? `${what} from ${at(F[i])}` : end > 0 ? `${what} until ${at(F[end])}` : `${what} all day`); }
+  const ice = F.find(e => e.t <= 1); if (ice) o.push('may be icy');
+  if (F.some(e => e.wind >= 10)) o.push('windy');
+  if (i < 0) o.unshift('Dry');
+  return o.join(', ');
+}
+
 function draw() {
   const now = new Date(), o = [];
   const T = (x, y, z, s, a = 'start', w = 400) => o.push(`<text x="${x}" y="${y}" font-size="${z}" text-anchor="${a}" font-weight="${w}">${s}</text>`);
@@ -64,10 +88,10 @@ function draw() {
 
   // price now
   const word = p < 20 || p < mean * .8 ? 'Cheap' : p > mean * 1.2 && p > mean + 20 ? 'Expensive' : 'Normal';
-  T(L - 10, 420, 290, num(p), 'start', 700);
-  T(R, 262, 60, word, 'end', 700);
-  T(R, 322, 44, span(ci, 1), 'end');
-  T(R, 418, 44, 'öre/kWh', 'end');
+  T(L, 192, 38, 'Electricity price now');
+  o.push(`<text x="${L - 10}" y="424" font-size="280" font-weight="700">${num(p)}<tspan dx="22" font-size="72">öre</tspan><tspan dx="14" font-size="44" font-weight="400">per kWh</tspan></text>`);
+  T(R, 252, 60, word, 'end', 700);
+  T(R, 312, 44, span(ci, 1), 'end');
 
   // facts
   let best = -1, bv = 1e9;
@@ -84,20 +108,21 @@ function draw() {
   const vat = /before tax/.test(label) ? 1.25 : 1; // the spot price is quoted without VAT
   const kr = best > ci ? Math.round((p - bv) / 100 * LOAD * vat) : 0;
   if (best >= 0) row('Cheapest 3 hours', span(best, 3), num(bv) + ' öre');
-  if (p <= cut) row('Cheap until', '', ends < H.length ? clock(H[ends].at) : clock(new Date((H[ends - 1].h + 1) * 36e5)));
+  if (N) {} // the tip below says it
+  else if (p <= cut) row('Cheap until', '', ends < H.length ? clock(H[ends].at) : clock(new Date((H[ends - 1].h + 1) * 36e5)));
   else row('Hold off big use until', next > 0 && H[next].d !== today ? 'Tomorrow' : '', next > 0 ? clock(H[next].at) : '\u2013');
   row('Wash and tumble dry', kr >= 2 && p > cut ? 'Wait and save' : '', kr >= 2 && p > cut ? kr + ' kr' : p <= cut ? 'Now' : 'Any time');
 
-  const fresh = N && now / 1e3 - N.at < 6 * 3600;
+  const fresh = N && now / 1e3 - N.at < 5400; // older readings are shown with their time, not as live
   const tip = !N ? null : fresh && N.heater > 0 && !(N.alarm > 0)
     ? heaterTip(N, now, p, next > 0 ? when(next) : null)
-    : p <= cut ? ['Good time to use electricity', 'Run the dishwasher, laundry and dryer now']
+    : p <= cut ? [`Cheap until ${ends < H.length ? when(ends) : 'late'}`, 'Run the dishwasher, laundry and dryer now']
     : next > 0 ? [`It gets cheaper ${H[next].d === today ? 'at' : ''} ${when(next)}`.replace('  ', ' '), 'Save the dishwasher, laundry and baths until then']
-    : ['No cheaper hours in sight yet', 'Use what you need, but skip the tumble dryer'];
+    : ['No cheaper hours in sight yet', 'Waiting saves very little, so use what you need'];
 
   // chart
-  const y0 = 810, lo = Math.min(0, ...H.map(e => e.p)), hi = Math.max(1, ...H.map(e => e.p));
-  const y1 = (W ? 1282 : 1440) - (N ? 170 : 0) - (tip ? 124 : 0), bot = lo < 0 ? y1 - 34 : y1, k = (bot - y0) / (hi - lo), z = y0 + hi * k, bw = (R - L) / H.length;
+  const out = W && goingOut(h0), bins = W && binsLine(now), up = (out ? 66 : 0) + (bins ? 66 : 0), y0 = y + 96, lo = Math.min(0, ...H.map(e => e.p)), hi = Math.max(1, ...H.map(e => e.p));
+  const y1 = (W ? 1282 - up : 1440) - (N ? 170 : 0) - (tip ? 124 : 0), bot = lo < 0 ? y1 - 34 : y1, k = (bot - y0) / (hi - lo), z = y0 + hi * k, bw = (R - L) / H.length;
   H.forEach((e, i) => { const x = L + i * bw, h = Math.max(2, Math.abs(e.p) * k), c = best >= 0 && i >= best && i < best + 3;
     o.push(`<rect x="${x + bw * .08}" y="${e.p >= 0 ? z - h : z}" width="${bw * .84}" height="${h}" fill="${i === ci ? '#000' : c ? '#fff' : i < ci ? '#ddd' : '#999'}"${c ? ' stroke="#000" stroke-width="3"' : ''}/>`);
     const hr = +clock(e.at).slice(0, 2);
@@ -109,27 +134,29 @@ function draw() {
   lab(Math.max); if (H.some(e => e.p < 0)) lab(Math.min);
 
   // heat pump
-  if (N) { const y = (W ? 1190 : 1348) - (tip ? 124 : 0), old = now / 1e3 - N.at > 6 * 3600;
+  if (N) { const y = (W ? 1190 - up : 1348) - (tip ? 124 : 0), old = now / 1e3 - N.at > 6 * 3600;
     const cell = (i, a, b) => { const x = L + i * 284; T(x, y + 50, 34, a); T(x, y + 116, 56, b, 'start', 700); };
-    const deg = v => old || v == null ? '\u2013' : num(v) + '\u00b0', on = !old && N.heater > 0;
+    const deg = v => old || v == null ? '\u2013' : num(v) + '\u00b0', on = fresh && N.heater > 0;
     rule(y);
     if (N.alarm > 0 && !old) o.push(`<rect x="${L}" y="${y + 14}" width="${R - L}" height="126"/><text x="${W1 / 2}" y="${y + 96}" font-size="54" font-weight="700" text-anchor="middle" style="fill:#fff">Heat pump alarm: check it</text>`);
     else {
       cell(0, 'Hot water', deg(N.hotwater));
       cell(1, 'Indoor air', deg(N.air));
       if (on) o.push(`<rect x="${L + 2 * 284 - 16}" y="${y + 14}" width="268" height="126"/><g class="inv">`);
-      cell(2, 'Backup heater', old || N.heater == null ? '\u2013' : on ? N.heater.toFixed(1) + ' kW' : 'Off');
+      cell(2, fresh || old ? 'Backup heater' : `Backup, ${clock(new Date(N.at * 1e3))}`, old || N.heater == null ? '\u2013' : on ? N.heater.toFixed(1) + ' kW' : N.heater > 0 ? 'Was on' : fresh ? 'Off' : 'Was off');
       if (on) o.push('</g>');
       if (N.filter) { const d = Math.ceil((N.filter - now / 1e3) / 86400); cell(3, 'Clean filter', d > 0 ? d + (d === 1 ? ' day' : ' days') : 'Now'); }
       else cell(3, 'Clean filter', '\u2013');
     } }
 
-  if (tip) { const y = W ? 1230 : 1388;
+  if (tip) { const y = W ? 1230 - up : 1388;
     o.push(`<rect x="${L}" y="${y}" width="10" height="104"/>`);
     T(L + 34, y + 40, 38, tip[0], 'start', 700); T(L + 34, y + 92, 38, tip[1]); }
 
   // weather, every third hour
-  if (W) { rule(1360);
+  if (W) { rule(1360 - up);
+    if (bins) o.push(`<rect x="${L}" y="${1360 - up + 12}" width="${R - L}" height="58"/><g class="inv"><text x="${L + 16}" y="${1360 - up + 56}" font-size="42"><tspan font-weight="700">Bins</tspan><tspan dx="16">${bins}</tspan></text></g>`);
+    if (out) o.push(`<text x="${L}" y="1346" font-size="42"><tspan font-weight="700">Going out?</tspan><tspan dx="16">${out}</tspan></text>`);
     for (let i = 0; i < 5; i++) { const w = W.hours[h0 + i * 3], cx = L + 110 + i * 220; if (!w) continue;
       T(cx, 1408, 36, i ? clock(new Date((h0 + i * 3) * 36e5)) : 'Now', 'middle', i ? 400 : 700);
       o.push(icon(w.code, w.day, cx - 104, 1424));
