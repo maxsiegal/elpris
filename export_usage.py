@@ -42,3 +42,4 @@ except Exception as e: print("weather failed", type(e).__name__)
 try: out["nibe"] = json.load(open("nibe.json"))
 except OSError: print("no nibe")
 r = subprocess.run(["openssl","cms","-encrypt","-binary","-aes-256-cbc","-outform","DER","-out","usage.cms","analysis-cert.pem"], input=json.dumps(out).encode(), check=True)
+# run 20270101
