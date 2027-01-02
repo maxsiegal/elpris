@@ -113,7 +113,7 @@ function draw() {
   else row('Hold off big use until', next > 0 && H[next].d !== today ? 'Tomorrow' : '', next > 0 ? clock(H[next].at) : '\u2013');
   row('Wash and tumble dry', kr >= 2 && p > cut ? 'Wait and save' : '', kr >= 2 && p > cut ? kr + ' kr' : p <= cut ? 'Now' : 'Any time');
 
-  const fresh = N && now / 1e3 - N.at < 5400; // older readings are shown with their time, not as live
+  const fresh = N && N.at >= Math.floor(now / 36e5) * 3600; // one image is shown for a whole hour: live only if never over an hour old, else shown with its time
   const tip = !N ? null : fresh && N.heater > 0 && !(N.alarm > 0)
     ? heaterTip(N, now, p, next > 0 ? when(next) : null)
     : p <= cut ? [`Cheap until ${ends < H.length ? when(ends) : 'late'}`, 'Run the dishwasher, laundry and dryer now']
